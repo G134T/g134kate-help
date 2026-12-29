@@ -21,21 +21,37 @@
     prev=text
   }
   try{display(localStorage.getItem(key))}catch{}
-  const path='/public/guide.json?page='+encodeURIComponent(route)
-  async function refresh(){
-    for(const host of ['https://editor.g134kate.workers.dev','https://g134kate-help.adroitladle512.chatgpt.site']){
-      const ctrl=new AbortController()
-      const timer=setTimeout(()=>ctrl.abort(),7000)
-      try{
-        const r=await fetch(host+path,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',signal:ctrl.signal})
-        if(!r.ok)continue
-        const raw=await r.text()
-        display(raw)
-        if(prev===raw&&raw){try{localStorage.setItem(key,raw)}catch{};return}
-      }catch{}finally{clearTimeout(timer)}
-    }
+  const site='https://g134kate-help.adroitladle512.chatgpt.site'
+  const worker='https://editor.g134kate.workers.dev'
+  const link=document.querySelector('.editor-entry')
+  const page=encodeURIComponent(route)
+  // Keep the original site on its own domain. On a mirror prefer the
+  // independent service when reachable, with a quick fallback to the site.
+  const use=host=>{if(link)link.href=host+'/editor/?page='+page}
+  use(site)
+  const first=location.origin===site?site:worker
+  const second=first===site?worker:site
+  const ctrl=new AbortController()
+  let started=false,done=false
+  const timer=setTimeout(()=>ctrl.abort(),10000)
+  const backup=setTimeout(()=>load(second),550)
+  async function load(host){
+    if(done||(host===second&&started))return
+    if(host===second)started=true
+    try{
+      const r=await fetch(host+'/public/guide.json?page='+page,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',signal:ctrl.signal})
+      if(!r.ok)throw Error()
+      const raw=await r.text()
+      if(done)return
+      display(raw)
+      if(!raw||prev!==raw)throw Error()
+      done=true
+      clearTimeout(timer);clearTimeout(backup);ctrl.abort()
+      use(host)
+      try{localStorage.setItem(key,raw)}catch{}
+    }catch{if(host===first&&!done)load(second)}
   }
-  refresh()
+  load(first)
 })()
 
 // No prefetch, no persistent storage. Fetch only the method the visitor selected.
@@ -73,7 +89,8 @@
         const path='/public/support/'+encodeURIComponent(row.dataset.pay)
         const site='https://g134kate-help.adroitladle512.chatgpt.site'
         const worker='https://editor.g134kate.workers.dev'
-        const endpoints=location.origin===site?[site,worker]:[worker,site]
+        const preferred=document.querySelector('.editor-entry')?.origin
+        const endpoints=preferred===worker?[worker,site]:[site,worker]
         let data
         for(const endpoint of endpoints){
           if(request.signal.aborted)break
