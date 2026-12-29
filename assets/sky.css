@@ -177,7 +177,8 @@ body{container-type:inline-size}
 @media print{body{color:black;background:white}body::after,body::before,.masthead::before,.page-heading::before,#top::before,.site-top,.hero-search,.hub-grid,.quick,.support-links,video,.clip-actions{display:none!important}*{color:black!important;background:white!important;box-shadow:none!important;text-shadow:none!important}.masthead,.page-heading .intro,#top .intro{padding:10px 0;min-height:0}.hero-copy{width:100%}.memo-card{break-inside:avoid}}
 
 .site-nav{gap:clamp(13px,1.67vw,29px)}
-.site-brand{margin-right:auto}.site-nav{margin-right:auto}
+.site-brand{margin-right:auto;white-space:nowrap}.site-nav{margin-right:auto}
+.site-top .editor-entry{white-space:nowrap}
 .give-entry{display:inline-flex;align-items:center;gap:8px;min-height:42px;font-size:.90625rem;color:#ffe1ed;font-weight:600;white-space:nowrap;margin-right:8px}
 .give-entry svg{color:#ffa5c6}.give-entry:hover svg{fill:#ff94be}
 .donate{padding:clamp(36px,6vw,78px) 0}
@@ -237,6 +238,7 @@ body{container-type:inline-size}
 .mirror-panel>strong{display:block;color:#aac0dc;font-size:.84rem;padding:6px 12px 9px;font-weight:560}
 .mirror-choice{display:flex;gap:8px;align-items:center;justify-content:space-between;min-height:63px;padding:10px 12px;border-radius:12px;color:#eef6ff;text-align:left;line-height:1.35}
 .mirror-choice:hover,.mirror-choice:focus-visible{background:#aad6ff16}
+.mirror-choice>span{min-width:0}
 .mirror-choice strong,.mirror-choice small{display:block}
 .mirror-choice strong{font-size:.98rem;font-weight:630}
 .mirror-choice small{color:#b4cbe3;font-size:.78rem;margin-top:3px}
