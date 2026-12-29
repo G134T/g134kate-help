@@ -1,12 +1,114 @@
+// Maintain the static edition when offline. Build post text with DOM nodes only.
+function showReleaseNotes(releases) {
+  if(!Array.isArray(releases)||releases.length>2)return
+  const el=(name,text,cls)=>{
+    const node=document.createElement(name)
+    if(text)node.textContent=text
+    if(cls)node.className=cls
+    return node
+  }
+  for(const entry of releases){
+    if(!entry||!['kate','lite'].includes(entry.product)||typeof entry.version!=='string'||
+       !/^\d{1,4}(?:\.\d{1,4}){1,3}$/.test(entry.version)||!['vk','telegram'].includes(entry.source)||
+       !Number.isSafeInteger(entry.post)||entry.post<=0||!Array.isArray(entry.sections)||!entry.sections.length||entry.sections.length>48)continue
+    const {product,version,sections}=entry
+    const node=document.querySelector('[data-release="'+product+'"]')
+    if(!node)continue
+    const order=v=>v.split('.').map(s=>s.padStart(4,'0')).concat(['0000','0000']).slice(0,4).join('.')
+    const tab=document.querySelector('.release-switch #'+product+' span')
+    if(!tab||order(version)<order(tab.textContent.trim()))continue
+    const title=node.querySelector('#post-'+product),news=node.querySelector('.whats-new')
+    if(!title||!news||sections.some(g=>!g||typeof g.title!=='string'||!g.title||g.title.length>140||
+      !Array.isArray(g.items)||!g.items.length||g.items.some(i=>!i||typeof i.id!=='string'||
+      !i.id.startsWith('change.'+product+'-')||!/^[\w.-]{2,130}$/.test(i.id)||typeof i.text!=='string'||!i.text.trim()||i.text.length>5000)))continue
+    if(sections.reduce((n,g)=>n+g.items.length,0)>240)continue
+    const identity=JSON.stringify(entry)
+    if(showReleaseNotes.shown?.get(node)===identity)continue
+    const fragment=document.createDocumentFragment(),isKate=product==='kate'
+    const prefix=product+'-'+version.replaceAll('.','-')
+    const summary=el('details',null,'log-contents'),nav=el('nav')
+    nav.setAttribute('aria-label','Разделы выпуска')
+    summary.append(el('summary','К разделу обновления'),nav)
+    if(sections.length>3)fragment.append(summary)
+    for(const [index,group] of sections.entries()){
+      const section=el('section',null,'log-group'),items=el('ul')
+      section.id=prefix+'-'+(index+1)
+      const link=el('a',group.title)
+      link.href='#'+section.id
+      nav.append(link)
+      for(const [n,item] of group.items.entries()){
+        const li=el('li',item.text)
+        li.id=section.id+'-'+(n+1)
+        li.dataset.copy=item.id
+        items.append(li)
+      }
+      section.append(el('h3',group.title),items)
+      fragment.append(section)
+    }
+    const vk=entry.source==='vk'
+    const source=el('a',vk?'Открыть пост ВК ↗':'Открыть пост в Telegram ↗','release-source')
+    source.href=(vk?'https://vk.ru/wall-238839529_':'https://t.me/G134Kate/')+entry.post
+    source.target='_blank';source.rel='noopener noreferrer'
+    fragment.append(source)
+    const expanded=node.querySelector('.log-contents')?.open
+    for(const old of node.querySelectorAll('.log-group,.log-contents,.release-source'))old.remove()
+    summary.open=!!expanded
+    title.replaceChildren('📦 '+(isKate?'G134Kate':'G134Lite')+' '+version+' ',el('span',isKate?'(Полная версия)':'(Облегчённая версия)'))
+    news.textContent='✨ Что нового в '+version
+    news.after(fragment)
+    tab.textContent=version
+    if(!isKate){
+      const link=document.querySelector('a[href$="/changelog/#lite"]')
+      if(link)link.textContent='Что нового в '+version
+    }
+    const dest=document.getElementById(location.hash.slice(1))
+    if(dest&&node.contains(dest)&&!node.hidden)dest.scrollIntoView({block:'start'})
+    ;(showReleaseNotes.shown??=new WeakMap()).set(node,identity)
+  }
+}
+
+// Same public section on a different host. Never copy query parameters or editor credentials.
+;(()=>{
+  const menu=document.querySelector('.mirror-menu')
+  if(!menu)return
+  const trigger=menu.querySelector('summary')
+  const links=Array.from(menu.querySelectorAll('.mirror-choice'),node=>({node,target:new URL(node.href)}))
+  function update(){
+    const hash=location.hash
+    const safe=/^#[\w-]{1,120}$/.test(hash)&&document.getElementById(hash.slice(1))
+    for(const {node,target} of links){
+      if(target.origin===location.origin){
+        node.setAttribute('aria-current','page')
+        node.querySelector('i').textContent='Вы здесь'
+        node.querySelector('i').removeAttribute('aria-hidden')
+        node.removeAttribute('href')
+      }else node.href=target.href+(safe?hash:'')
+    }
+  }
+  update()
+  menu.addEventListener('toggle',()=>{if(menu.open)update()})
+  addEventListener('hashchange',update)
+  document.addEventListener('click',event=>{if(menu.open&&!menu.contains(event.target))menu.open=false})
+  document.addEventListener('focusin',event=>{if(menu.open&&!menu.contains(event.target))menu.open=false})
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&menu.open){event.preventDefault();menu.open=false;trigger.focus()}
+  })
+})()
+
 // Public, text-only changes. The guide can always start from its own files.
 ;(()=>{
   const route=document.body.dataset.route
   const key='g134.guide.1'+route
-  let prev=''
+  let prev='',revision=-1
   function display(text){
     if(!text||text===prev||text.length>2000000)return
     const result=JSON.parse(text)
     if(result?.path!==route||!result.changes||typeof result.changes!=='object')return
+    if(route==='/changelog/'){
+      if(revision>=0&&(!Number.isSafeInteger(result.revision)||result.revision<revision))return
+      showReleaseNotes(result.releases)
+      if(Number.isSafeInteger(result.revision))revision=result.revision
+    }
     const changes=Object.create(null)
     for(const [id,value] of Object.entries(result.changes)){
       if(typeof value==='string'&&value.trim()&&value.length<=5000)changes[id]=value
@@ -31,6 +133,9 @@
   use(site)
   const first=location.origin===site?site:worker
   const second=first===site?worker:site
+  let lastAttempt=0
+  function synchronize(){
+  lastAttempt=Date.now()
   const ctrl=new AbortController()
   let started=false,done=false
   const timer=setTimeout(()=>ctrl.abort(),10000)
@@ -52,6 +157,14 @@
     }catch{if(host===first&&!done)load(second)}
   }
   load(first)
+  }
+  synchronize()
+  if(route==='/changelog/'&&document.addEventListener){
+    const refresh=()=>{if(!document.hidden&&Date.now()-lastAttempt>15000)synchronize()}
+    document.addEventListener('visibilitychange',refresh)
+    window.addEventListener('online',refresh)
+    window.setInterval(refresh,60000)
+  }
 })()
 
 // No prefetch, no persistent storage. Fetch only the method the visitor selected.
